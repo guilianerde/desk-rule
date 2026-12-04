@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - name: Restore the existing Flutter bridge
         run: |
-          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | sha256sum --check
+          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | shasum -a 256 --check
           python3 -m zipfile -e res/flutter-bridge.zip .
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - name: Restore the existing Flutter bridge
         run: |
-          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | sha256sum --check
+          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | shasum -a 256 --check
           python3 -m zipfile -e res/flutter-bridge.zip .
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
       - name: Restore the existing Flutter bridge
         run: |
-          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | sha256sum --check
+          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | shasum -a 256 --check
           python3 -m zipfile -e res/flutter-bridge.zip .
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:

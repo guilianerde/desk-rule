@@ -87,3 +87,98 @@ jobs:
           name: desk-rule-ios-unsigned
           path: flutter/build/ios/iphoneos/Runner.app
           if-no-files-found: error
+
+  app-store:
+    needs: archive
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: ios-release
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Restore the existing Flutter bridge
+        run: |
+          echo 'b24fe8739d3d7bb74a3a167653cdda6acf0a6b65ae3e485421e248812627f3e8  res/flutter-bridge.zip' | sha256sum --check
+          python3 -m zipfile -e res/flutter-bridge.zip .
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.24.5
+          cache: true
+      - name: Resolve Flutter packages
+        working-directory: flutter
+        run: flutter pub get
+      - name: Prepare native iOS dependencies
+        run: |
+          rustup target add aarch64-apple-ios
+          brew install nasm pkg-config
+          vcpkg_root="$RUNNER_TEMP/desk-rule-vcpkg"
+          git init "$vcpkg_root"
+          git -C "$vcpkg_root" fetch --depth 1 https://github.com/microsoft/vcpkg.git 9e593bb18ea69cc5095e012465dcd675a822ed0d
+          git -C "$vcpkg_root" checkout --detach FETCH_HEAD
+          "$vcpkg_root/bootstrap-vcpkg.sh" -disableMetrics
+          "$vcpkg_root/vcpkg" install --classic --triplet arm64-ios --overlay-ports="$GITHUB_WORKSPACE/res/vcpkg" libvpx libyuv aom opus
+          echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
+      - name: Build the native iOS core
+        run: cargo build --locked --features flutter,hwcodec --release --target aarch64-apple-ios --lib
+      - name: Require App Store credentials
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.IOS_BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_BUILD_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+        run: |
+          test -n "$BUILD_CERTIFICATE_BASE64"
+          test -n "$P12_PASSWORD"
+          test -n "$PROVISIONING_PROFILE_BASE64"
+          test -n "$APP_STORE_CONNECT_API_KEY"
+          test -n "$APP_STORE_CONNECT_API_ISSUER_ID"
+          test -n "$APP_STORE_CONNECT_API_KEY_ID"
+      - name: Import signing identity
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.IOS_BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_BUILD_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          certificate="$RUNNER_TEMP/build-certificate.p12"
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          profile="$RUNNER_TEMP/build.mobileprovision"
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$certificate"
+          echo -n "$PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile"
+          security create-keychain -p "$P12_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$P12_PASSWORD" "$keychain"
+          security import "$certificate" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$P12_PASSWORD" "$keychain"
+          security list-keychain -d user -s "$keychain"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$profile" "$HOME/Library/MobileDevice/Provisioning Profiles/build.mobileprovision"
+      - name: Build signed App Store IPA
+        working-directory: flutter
+        run: |
+          flutter build ipa --release --export-options-plist=ios/exportOptions.plist
+          test -d build/ios/ipa
+      - name: Upload signed IPA
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: desk-rule-ios-signed
+          path: flutter/build/ios/ipa/*.ipa
+          if-no-files-found: error
+      - name: Upload to App Store Connect
+        env:
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey_$APP_STORE_CONNECT_API_KEY_ID.p8"
+          echo -n "$APP_STORE_CONNECT_API_KEY" | base64 --decode > "$key_path"
+          xcrun altool --upload-app --type ios \
+            --file "$(find flutter/build/ios/ipa -name '*.ipa' -print -quit)" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            --apiKeyPath "$key_path"

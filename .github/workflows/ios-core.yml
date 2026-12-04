@@ -75,7 +75,7 @@ jobs:
           "$vcpkg_root/vcpkg" install --classic --triplet arm64-ios --overlay-ports="$GITHUB_WORKSPACE/res/vcpkg" libvpx libyuv aom opus
           echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
       - name: Build the native iOS core
-        run: cargo build --locked --features flutter,hwcodec --release --target aarch64-apple-ios --lib
+        run: cargo build --locked --features flutter --release --target aarch64-apple-ios --lib
       - name: Build a device archive without signing
         working-directory: flutter
         run: |
@@ -123,7 +123,7 @@ jobs:
           "$vcpkg_root/vcpkg" install --classic --triplet arm64-ios --overlay-ports="$GITHUB_WORKSPACE/res/vcpkg" libvpx libyuv aom opus
           echo "VCPKG_ROOT=$vcpkg_root" >> "$GITHUB_ENV"
       - name: Build the native iOS core
-        run: cargo build --locked --features flutter,hwcodec --release --target aarch64-apple-ios --lib
+        run: cargo build --locked --features flutter --release --target aarch64-apple-ios --lib
       - name: Require App Store credentials
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.IOS_BUILD_CERTIFICATE_BASE64 }}

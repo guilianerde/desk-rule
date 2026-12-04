@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../common.dart';
 import '../../consts.dart';
@@ -15,6 +14,8 @@ class DeskRuleHome extends StatefulWidget {
   @override
   State<DeskRuleHome> createState() => _DeskRuleHomeState();
 }
+
+enum _IosConnectionAction { clear, help }
 
 class _DeskRuleHomeState extends State<DeskRuleHome> {
   final _address = TextEditingController();
@@ -42,7 +43,7 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
     _loading = true;
     try {
       final sharing = isAndroid
-          ? gFFI.serverModel.isStart && gFFI.serverModel.mediaOk
+          ? gFFI.serverModel.isStart
           : await bind.mainGetOption(key: kOptionStopService) == 'N';
       final key = sharing ? await bind.mainGetFingerprint() : '';
       final password = sharing ? await bind.mainGetTemporaryPassword() : '';
@@ -95,6 +96,204 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
     if (mounted) await connect(context, address);
   }
 
+  Widget _buildIosHome(BuildContext context) {
+    final theme = Theme.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide:
+          BorderSide(color: theme.colorScheme.onSurface.withOpacity(0.48)),
+    );
+    InputDecoration fieldDecoration(String label, String hint) =>
+        InputDecoration(
+          labelText: translate(label),
+          hintText: hint,
+          hintStyle:
+              TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.64)),
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          floatingLabelStyle: theme.textTheme.titleSmall,
+          filled: true,
+          fillColor: theme.scaffoldBackgroundColor,
+          border: border,
+          enabledBorder: border,
+          errorMaxLines: 3,
+        );
+
+    final form = Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(translate('Control Remote Desktop'),
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 20),
+          TextFormField(
+            controller: _address,
+            decoration: fieldDecoration('Device IP address', '100.64.0.10'),
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (value) {
+              _fingerprint.text = bind.mainGetLocalOption(
+                  key: 'peer-fingerprint-${value.trim()}');
+            },
+            validator: (value) => _isIpAddress(value?.trim() ?? '')
+                ? null
+                : translate('Enter a valid device IP address.'),
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _fingerprint,
+            decoration: fieldDecoration(
+                'Device fingerprint', translate('64 hex characters')),
+            textInputAction: TextInputAction.go,
+            autocorrect: false,
+            enableSuggestions: false,
+            validator: (value) => RegExp(r'^[0-9a-fA-F]{64}$')
+                    .hasMatch((value ?? '').replaceAll(RegExp(r'\s'), ''))
+                ? null
+                : translate(
+                    'Enter the 64-character fingerprint shown on the controlled device.'),
+            onFieldSubmitted: (_) => _connect(),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  backgroundColor: Color.alphaBlend(
+                      Colors.black.withOpacity(0.06), MyTheme.accent),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                ),
+                onPressed: _connect,
+                child: Text(translate('Connect'), textAlign: TextAlign.center),
+              ),
+              SizedBox.square(
+                dimension: 48,
+                child: PopupMenuButton<_IosConnectionAction>(
+                  tooltip: translate('More'),
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: _onIosConnectionAction,
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: _IosConnectionAction.help,
+                      child: Text(translate('Help')),
+                    ),
+                    PopupMenuItem(
+                      value: _IosConnectionAction.clear,
+                      child: Text(translate('Clear')),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Desk Rule')),
+      body: SafeArea(
+        child: Center(
+          child: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Material(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(padding: const EdgeInsets.all(16), child: form),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onIosConnectionAction(_IosConnectionAction action) {
+    if (action == _IosConnectionAction.clear) {
+      _form.currentState?.reset();
+      _address.clear();
+      _fingerprint.clear();
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(translate('Help')),
+        scrollable: true,
+        content: Text([
+          translate('Device IP address'),
+          '192.168.1.10\n192.168.1.10:21118\nfd00::1\n[fd00::1]:21118',
+          translate(
+              'Compare each character with the fingerprint shown on the controlled device.'),
+        ].join('\n\n')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(translate('Close'))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setPermanentPassword() async {
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Set permanent password'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: password,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password')),
+          TextField(
+              controller: confirmation,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Confirm password')),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () {
+                if (password.text.isNotEmpty &&
+                    password.text == confirmation.text) {
+                  Navigator.pop(context, password.text);
+                }
+              },
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    password.dispose();
+    confirmation.dispose();
+    if (value == null) return;
+    final saved =
+        await bind.mainSetPermanentPasswordWithResult(password: value);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+            saved ? 'Permanent password saved' : 'Could not save password'),
+      ));
+    }
+  }
+
   Widget _copyable(String label, String value) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -121,10 +320,11 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return _buildIosHome(context);
+    }
     return Scaffold(
-      appBar: isDesktop
-          ? null
-          : AppBar(title: const Text('Desk Rule')),
+      appBar: isDesktop ? null : AppBar(title: const Text('Desk Rule')),
       body: SafeArea(
         child: Center(
           child: SizedBox(
@@ -157,8 +357,8 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
                       ),
                       TextFormField(
                         controller: _fingerprint,
-                        decoration:
-                            const InputDecoration(labelText: 'Device fingerprint'),
+                        decoration: const InputDecoration(
+                            labelText: 'Device fingerprint'),
                         autocorrect: false,
                         validator: (value) => RegExp(r'^[0-9a-fA-F]{64}$')
                                 .hasMatch(value!.replaceAll(RegExp(r'\s'), ''))
@@ -180,11 +380,28 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Allow remote control'),
+                    subtitle: isAndroid && _sharing && !gFFI.serverModel.mediaOk
+                        ? const Text(
+                            'Allow screen sharing in the Android prompt')
+                        : null,
                     value: _sharing,
                     onChanged: (_) => _toggleHost(),
                   ),
+                  if (isAndroid)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Allow touch and keyboard control'),
+                      subtitle: const Text(
+                          'Enable Desk Rule in Android accessibility settings'),
+                      value: gFFI.serverModel.inputOk,
+                      onChanged: (_) => gFFI.serverModel.toggleInput(),
+                    ),
                   if (_sharing) ...[
-                    const Text('Share this device’s IP address, fingerprint and temporary password with your controller.'),
+                    TextButton(
+                        onPressed: _setPermanentPassword,
+                        child: const Text('Set permanent password')),
+                    const Text(
+                        'Share this device’s IP address, fingerprint and temporary password with your controller.'),
                     _copyable('Fingerprint', _hostKey),
                     _copyable('Temporary password', _passcode),
                   ],

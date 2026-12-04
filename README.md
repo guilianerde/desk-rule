@@ -2,7 +2,11 @@
 
 Desk Rule 是基于 RustDesk 的点对点远程桌面。主控端直接连接被控端的 IPv4 或 IPv6 地址，默认使用 TCP 21118。只要两台设备之间已有 IP 路由，就可以使用局域网、Tailscale 或其他 VPN。
 
-应用保留远程画面、鼠标、键盘、设备身份校验和临时密码。连接路径移除了 RustDesk 的 ID 注册、打洞、中继和在线查询。桌面会话只允许控制所需的协议消息。
+应用保留远程画面、鼠标、键盘、设备身份校验，以及临时密码和可选永久密码。连接路径移除了 RustDesk 的 ID 注册、打洞、中继和在线查询。桌面会话只允许控制所需的协议消息。
+
+## 下载安装
+
+前往 [GitHub Releases 下载页面](https://github.com/guilianerde/desk-rule/releases)，选择适合设备的 Android、Windows 或 macOS 测试版。安装要求及签名说明请参阅发布页面。
 
 ## 使用
 
@@ -12,6 +16,8 @@ Desk Rule 是基于 RustDesk 的点对点远程桌面。主控端直接连接被
 4. 在被控端点 **Stop sharing** 可关闭监听并结束已有会话。
 
 共享默认关闭。首次连接前要从被控端核对指纹，Desk Rule 会在发送登录信息之前验证身份并加密 TCP 会话。
+
+需要免重复输入时，可在被控端设置永久密码，主控端首次登录时勾选 **Remember password**。保存的密码凭据仅在该地址重新连接到相同设备指纹时使用；更换指纹后需重新输入密码。
 
 ## 从源码构建
 
@@ -25,6 +31,16 @@ cargo build --locked --release --features inline --bin desk-rule
 ```
 
 把平台对应的 [Sciter 运行库](https://github.com/c-smile/sciter-sdk) 放在二进制旁。macOS 应用包也可以把 `libsciter.dylib` 放在 `Contents/Frameworks`。Flutter 源码保留原有 Rust bridge 接口，Flutter 构建仍需要项目原有的生成绑定。
+
+### Android ARM64 开发测试包
+
+Android 的适配目前在 `android-core` 分支，尚未完成真机互控验收。运行 **Desk Rule Android** 工作流可构建 `desk-rule-android-arm64-test.apk`。该开发测试包使用 Desk Rule 专用测试证书签名，应用 ID 为 `org.desk_rule.android`。首次从旧调试签名版本迁移时需卸载旧应用，会清除应用数据；此后由同一证书签名的版本可以覆盖安装。
+
+工作流从 GitHub Actions Secrets `DESK_RULE_ANDROID_KEYSTORE_B64` 和 `DESK_RULE_ANDROID_KEYSTORE_PASSWORD` 读取测试密钥。请在安全位置备份密钥文件及密码；失去密钥后无法用新证书覆盖升级已有安装。此自签名证书仅用于测试，不代表 Google Play 或其他平台的发布认证。
+
+在 Android 上打开 **Allow remote control**，并同意系统投屏授权。需要操作手机时，再打开 **Allow touch and keyboard control**，在辅助功能设置中启用 **Desk Rule input**。电脑通过手机可达的 IP、指纹和临时密码连接，默认 TCP 21118。停止应用内共享或系统投屏后，应检查远程画面停止、会话断开且端口关闭。
+
+Flutter 构建可用 `python3 -m zipfile -e res/flutter-bridge.zip .` 恢复已生成的绑定；来源与校验值见 [res/flutter-bridge.md](res/flutter-bridge.md)。Android 构建步骤见 [.github/workflows/android-core.yml](.github/workflows/android-core.yml)。
 
 ### Windows x64 便携包
 

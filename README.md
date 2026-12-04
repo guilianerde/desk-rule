@@ -55,7 +55,7 @@ Flutter 构建可用 `python3 -m zipfile -e res/flutter-bridge.zip .` 恢复已�
 - `APP_STORE_CONNECT_API_ISSUER_ID`
 - `APP_STORE_CONNECT_API_KEY_ID`
 
-配置后，手动运行该工作流会生成签名 IPA、上传构建产物到 App Store Connect，并从 TestFlight 邀请测试人员安装。iOS 控制端需要 iOS 15 或更高版本。
+配置后，手动运行该工作流并启用 `publish`，会生成签名 IPA、上传构建产物到 App Store Connect，并从 TestFlight 邀请测试人员安装。iOS 控制端需要 iOS 15 或更高版本。
 
 ### Windows x64 便携包
 

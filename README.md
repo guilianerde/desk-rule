@@ -8,6 +8,8 @@ Desk Rule 是基于 RustDesk 的点对点远程桌面。主控端直接连接被
 
 前往 [GitHub Releases 下载页面](https://github.com/guilianerde/desk-rule/releases)，选择适合设备的 Android、Windows 或 macOS 测试版。安装要求及签名说明请参阅发布页面。
 
+iOS 版通过 TestFlight 或 App Store 安装。未签名的 `Runner.app` 构建产物用于 CI 验证，不能直接安装到普通 iPhone。
+
 ## 使用
 
 1. 两台设备都打开 Desk Rule。macOS 被控端需要在系统设置中允许 Desk Rule 使用「屏幕录制」和「辅助功能」。
@@ -41,6 +43,19 @@ Android 的适配目前在 `android-core` 分支，尚未完成真机互控验�
 在 Android 上打开 **Allow remote control**，并同意系统投屏授权。需要操作手机时，再打开 **Allow touch and keyboard control**，在辅助功能设置中启用 **Desk Rule input**。电脑通过手机可达的 IP、指纹和临时密码连接，默认 TCP 21118。停止应用内共享或系统投屏后，应检查远程画面停止、会话断开且端口关闭。
 
 Flutter 构建可用 `python3 -m zipfile -e res/flutter-bridge.zip .` 恢复已生成的绑定；来源与校验值见 [res/flutter-bridge.md](res/flutter-bridge.md)。Android 构建步骤见 [.github/workflows/android-core.yml](.github/workflows/android-core.yml)。
+
+### iOS 测试版
+
+运行 **Desk Rule iOS** 工作流会先检查并测试直连 UI，再在 macOS runner 上生成无签名的 arm64 `Runner.app`。首次启用 App Store 发布时，在 GitHub 的 `ios-release` environment 中配置以下 Secrets：
+
+- `IOS_BUILD_CERTIFICATE_BASE64`
+- `IOS_BUILD_CERTIFICATE_PASSWORD`
+- `IOS_PROVISIONING_PROFILE_BASE64`
+- `APP_STORE_CONNECT_API_KEY`
+- `APP_STORE_CONNECT_API_ISSUER_ID`
+- `APP_STORE_CONNECT_API_KEY_ID`
+
+配置后，手动运行该工作流会生成签名 IPA、上传构建产物到 App Store Connect，并从 TestFlight 邀请测试人员安装。iOS 控制端需要 iOS 15 或更高版本。
 
 ### Windows x64 便携包
 

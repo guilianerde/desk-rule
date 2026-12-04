@@ -2,12 +2,75 @@
 <head>
     <style>
         @import url(common.css);
-        body { margin: 24dip; width: *; height: *; overflow: auto; }
-        section { margin-bottom: 18dip; }
-        label { display: block; margin: 6dip 0; }
-        input[type=text] { width: *; }
-        button { margin-top: 8dip; }
-        .error { color: #b02323; }
+        body { margin: 20dip; width: *; height: *; overflow: auto; }
+        section.card {
+            background: color(bg);
+            border: color(border) solid 1px;
+            border-radius: 10dip;
+            padding: 14dip 16dip;
+            margin-bottom: 14dip;
+        }
+        .card-title { font-size: 1.3em; font-weight: bold; margin-bottom: 10dip; }
+        label { display: block; margin: 10dip 0 4dip 0; color: color(light-text); font-size: 0.9em; }
+        input[type=text] { font-size: 1.05em; width: *; padding: 3dip 6dip; }
+        input.mono, select.mono {
+            font-family: Consolas, Menlo, Monaco, 'Courier New', monospace;
+            font-size: 0.9em;
+            letter-spacing: 0.02em;
+        }
+        .hint { color: color(lighter-text); font-size: 0.82em; margin-top: 4dip; line-height: 1.4em; }
+        .hint.ok { color: #1a7f37; }
+        .error { color: #b02323; font-size: 0.9em; margin-top: 6dip; }
+        .row { flow: horizontal; border-spacing: 8dip; margin-top: 2dip; }
+        .row input, .row select, .row .fingerprint { width: *; }
+        .row button { margin: 0; }
+        select {
+            height: 2em;
+            border: color(border) solid 1px;
+            background: color(bg);
+            color: color(text);
+            font-size: 0.95em;
+        }
+        button { margin-top: 10dip; }
+        .lang-bar { position: relative; flow: horizontal; border-spacing: 8dip; margin-bottom: 12dip; }
+        .lang-bar label { width: *; margin: 0; line-height: 2em; }
+        .lang-bar > button { margin: 0; min-width: 15em; }
+        .lang-list {
+            position: absolute;
+            top: 2.4em;
+            right: 0;
+            width: 15em;
+            border: color(border) solid 1px;
+            border-radius: 8dip;
+            background: color(bg);
+            height: 220dip;
+            overflow-y: scroll-indicator;
+            padding: 4dip;
+            z-index: 1;
+        }
+        .lang-option { padding: 4dip 8dip; cursor: pointer; }
+        .lang-option:hover { background: color(menu-hover); }
+        .lang-option.selected { font-weight: bold; }
+        .share-status { flow: horizontal; margin: 2dip 0 8dip 0; }
+        .dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            margin: 6px 8px 0 0;
+            background: #d0d0d0;
+        }
+        .dot.on { background: #32bea6; }
+        .fingerprint {
+            font-family: Consolas, Menlo, Monaco, 'Courier New', monospace;
+            font-size: 0.9em;
+            letter-spacing: 0.06em;
+            padding: 5dip 8dip;
+            background: color(gray-bg);
+            border-radius: 4dip;
+            min-height: 1.6em;
+            word-wrap: break-word;
+        }
     </style>
     <script type="text/tiscript">
         include "common.tis";
@@ -15,30 +78,99 @@
     </script>
 </head>
 <body>
-    <section>
-        <h2>Control a device</h2>
-        <label for="peer">Device IP address</label>
-        <input type="text" id="peer" placeholder="100.64.0.10" />
-        <label for="fingerprint">Device fingerprint</label>
-        <input type="text" id="fingerprint" />
-        <button id="connect">Connect</button>
+    <div class="lang-bar">
+        <label for="language" id="label-language">Language</label>
+        <button id="language" class="button outline"></button>
+        <div class="lang-list" id="language-list" style="display:none">
+            <div class="lang-option" value="" id="option-system">Follow system</div>
+            <div class="lang-option" value="sq">Shqip</div>
+            <div class="lang-option" value="ar">العربية</div>
+            <div class="lang-option" value="az">Azərbaycan</div>
+            <div class="lang-option" value="eu">Euskara</div>
+            <div class="lang-option" value="be">Беларуская</div>
+            <div class="lang-option" value="bg">Български</div>
+            <div class="lang-option" value="ca">Català</div>
+            <div class="lang-option" value="hr">Hrvatski</div>
+            <div class="lang-option" value="cs">Čeština</div>
+            <div class="lang-option" value="da">Dansk</div>
+            <div class="lang-option" value="nl">Nederlands</div>
+            <div class="lang-option" value="en">English</div>
+            <div class="lang-option" value="eo">Esperanto</div>
+            <div class="lang-option" value="et">Eesti</div>
+            <div class="lang-option" value="fa">فارسی</div>
+            <div class="lang-option" value="fi">Suomi</div>
+            <div class="lang-option" value="fr">Français</div>
+            <div class="lang-option" value="gl">Galego</div>
+            <div class="lang-option" value="ge">ქართული</div>
+            <div class="lang-option" value="de">Deutsch</div>
+            <div class="lang-option" value="el">Ελληνικά</div>
+            <div class="lang-option" value="gu">ગુજરાતી</div>
+            <div class="lang-option" value="hi">हिन्दी</div>
+            <div class="lang-option" value="hu">Magyar</div>
+            <div class="lang-option" value="id">Bahasa Indonesia</div>
+            <div class="lang-option" value="it">Italiano</div>
+            <div class="lang-option" value="ja">日本語</div>
+            <div class="lang-option" value="kz">Қазақша</div>
+            <div class="lang-option" value="ko">한국어</div>
+            <div class="lang-option" value="lv">Latviešu</div>
+            <div class="lang-option" value="lt">Lietuvių</div>
+            <div class="lang-option" value="ml">മലയാളം</div>
+            <div class="lang-option" value="nb">Norsk bokmål</div>
+            <div class="lang-option" value="pl">Polski</div>
+            <div class="lang-option" value="pt-br">Português (Brasil)</div>
+            <div class="lang-option" value="pt-pt">Português (Portugal)</div>
+            <div class="lang-option" value="ro">Română</div>
+            <div class="lang-option" value="ru">Русский</div>
+            <div class="lang-option" value="sc">Sardu</div>
+            <div class="lang-option" value="sr">Српски</div>
+            <div class="lang-option" value="sk">Slovenčina</div>
+            <div class="lang-option" value="sl">Slovenščina</div>
+            <div class="lang-option" value="es">Español</div>
+            <div class="lang-option" value="sv">Svenska</div>
+            <div class="lang-option" value="ta">தமிழ்</div>
+            <div class="lang-option" value="th">ไทย</div>
+            <div class="lang-option" value="tr">Türkçe</div>
+            <div class="lang-option" value="uk">Українська</div>
+            <div class="lang-option" value="ur">اردو</div>
+            <div class="lang-option" value="vi">Tiếng Việt</div>
+            <div class="lang-option" value="zh-cn">简体中文</div>
+            <div class="lang-option" value="zh-tw">繁體中文</div>
+        </div>
+    </div>
+    <section class="card">
+        <div class="card-title" id="title-control">Control a device</div>
+        <label for="peer" id="label-peer">Device IP address</label>
+        <input type="text" id="peer" placeholder="192.168.1.10" />
+        <div class="hint" id="hint-peer">Port 21118 is used by default, e.g. 192.168.1.10 or [fd00::1]. Add :port to override.</div>
+        <label for="fingerprint" id="label-fingerprint">Device fingerprint</label>
+        <input type="text" id="fingerprint" class="mono" placeholder="64 hex characters" />
+        <div id="fingerprint-hint" class="hint">Compare each character with the fingerprint shown on the controlled device.</div>
+        <button id="connect" class="button">Connect</button>
         <div id="error" class="error"></div>
     </section>
-    <section>
-        <h2>Allow remote control</h2>
-        <button id="sharing">Start sharing</button>
+    <section class="card">
+        <div class="card-title" id="title-allow">Allow remote control</div>
+        <div class="share-status"><span id="share-dot" class="dot"></span><span id="share-text">Not sharing</span></div>
+        <button id="sharing" class="button">Start sharing</button>
         <div id="host-error" class="error"></div>
         <div id="host-info" style="display:none">
-            <label for="local-fingerprint">Fingerprint</label>
-            <input type="text" id="local-fingerprint" readonly />
-            <label for="local-passcode">Temporary password</label>
-            <input type="text" id="local-passcode" readonly />
-            <label for="permanent-password">Set permanent password</label>
-            <input type="password" id="permanent-password" />
-            <label for="confirm-password">Confirm password</label>
-            <input type="password" id="confirm-password" />
-            <button id="save-password">Save permanent password</button>
-            <div id="password-status" class="error"></div>
+            <label id="label-reachable">Reachable address</label>
+            <div class="row">
+                <select id="local-addresses" class="mono"></select>
+                <button id="copy-address" class="button outline">Copy</button>
+            </div>
+            <div id="no-address" class="hint" style="display:none">No reachable local address detected. Check the network connection.</div>
+            <div class="hint" id="hint-give">Give the controlling device this address, the fingerprint, and the temporary password.</div>
+            <label id="label-local-fingerprint">Fingerprint</label>
+            <div class="row">
+                <div id="local-fingerprint" class="fingerprint"></div>
+                <button id="copy-fingerprint" class="button outline">Copy</button>
+            </div>
+            <label for="local-passcode" id="label-passcode">Temporary password</label>
+            <div class="row">
+                <input type="text" id="local-passcode" class="mono" placeholder="Not available" readonly />
+                <button id="copy-passcode" class="button outline">Copy</button>
+            </div>
         </div>
     </section>
 </body>

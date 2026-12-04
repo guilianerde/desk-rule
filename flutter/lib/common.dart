@@ -29,6 +29,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
 import '../consts.dart';
+import 'common/connection_request.dart';
 import 'common/widgets/overlay.dart';
 import 'mobile/pages/file_manager_page.dart';
 import 'mobile/pages/remote_page.dart';
@@ -2610,13 +2611,14 @@ connect(BuildContext context, String id,
     String? connToken,
     bool? isSharedPassword,
     String loginMethod = ''}) async {
-  if (id.isEmpty ||
-      isFileTransfer ||
-      isViewCamera ||
-      isTerminal ||
-      isTcpTunneling ||
-      isRDP ||
-      forceRelay) {
+  if (!canRequestConnection(
+    peerId: id,
+    isFileTransfer: isFileTransfer,
+    isViewCamera: isViewCamera,
+    isTerminal: isTerminal,
+    isTcpTunneling: isTcpTunneling,
+    isRdp: isRDP,
+  )) {
     return;
   }
   if (!isDesktop || desktopType == DesktopType.main) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../common.dart';
 import '../../consts.dart';
 import '../../models/platform_model.dart';
+import 'desk_rule_connection.dart';
 
 class DeskRuleHome extends StatefulWidget {
   const DeskRuleHome({super.key});
@@ -17,6 +19,13 @@ class DeskRuleHome extends StatefulWidget {
 
 enum _IosConnectionAction { clear, help }
 
+class _IosLanguageOption {
+  final String key;
+  final String name;
+
+  const _IosLanguageOption(this.key, this.name);
+}
+
 class _DeskRuleHomeState extends State<DeskRuleHome> {
   final _address = TextEditingController();
   final _fingerprint = TextEditingController();
@@ -26,17 +35,41 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
   String _passcode = '';
   bool _sharing = false;
   bool _loading = false;
+  bool _connecting = false;
+  List<_IosLanguageOption> _languageOptions = const [];
 
   @override
   void initState() {
     super.initState();
     gFFI.serverModel.addListener(_onServerChanged);
     unawaited(_refreshHost());
+    unawaited(_loadIosLanguages());
     _timer = Timer.periodic(
         const Duration(seconds: 2), (_) => unawaited(_refreshHost()));
   }
 
   void _onServerChanged() => unawaited(_refreshHost());
+
+  Future<void> _loadIosLanguages() async {
+    if (!isIOS) return;
+    try {
+      final raw = await bind.mainGetLangs();
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final options = decoded
+          .whereType<List<dynamic>>()
+          .where((entry) => entry.length >= 2)
+          .map((entry) => _IosLanguageOption(
+                entry[0] as String,
+                entry[1] as String,
+              ))
+          .toList(growable: false);
+      if (mounted) {
+        setState(() => _languageOptions = options);
+      }
+    } catch (error) {
+      debugPrint('Failed to load languages: $error');
+    }
+  }
 
   Future<void> _refreshHost() async {
     if (_loading || isIOS) return;
@@ -88,12 +121,39 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
   }
 
   Future<void> _connect() async {
+    if (_connecting) return;
     if (!_form.currentState!.validate()) return;
-    final address = _address.text.trim();
+    final address = normalizeDeskRuleAddress(_address.text);
+    if (address == null) return;
     await bind.mainSetLocalOption(
         key: 'peer-fingerprint-$address',
         value: _fingerprint.text.replaceAll(RegExp(r'\s'), ''));
-    if (mounted) await connect(context, address);
+    if (mounted) {
+      setState(() => _connecting = true);
+    }
+    try {
+      await connect(context, address);
+    } finally {
+      if (mounted) {
+        setState(() => _connecting = false);
+      }
+    }
+  }
+
+  String _savedIosFingerprint(String raw) {
+    final normalized = normalizeDeskRuleAddress(raw);
+    if (normalized != null) {
+      final saved =
+          bind.mainGetLocalOption(key: 'peer-fingerprint-$normalized');
+      if (saved.isNotEmpty) return saved;
+    }
+    return bind.mainGetLocalOption(key: 'peer-fingerprint-${raw.trim()}');
+  }
+
+  Future<void> _selectIosLanguage(String language) async {
+    await bind.mainSetLocalOption(key: kCommConfKeyLang, value: language);
+    await bind.mainChangeLanguage(lang: language);
+    if (mounted) setState(() {});
   }
 
   Widget _buildIosHome(BuildContext context) {
@@ -135,12 +195,18 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
             autocorrect: false,
             enableSuggestions: false,
             onChanged: (value) {
-              _fingerprint.text = bind.mainGetLocalOption(
-                  key: 'peer-fingerprint-${value.trim()}');
+              _fingerprint.text = _savedIosFingerprint(value);
             },
-            validator: (value) => _isIpAddress(value?.trim() ?? '')
+            validator: (value) => normalizeDeskRuleAddress(value ?? '') != null
                 ? null
-                : translate('Enter a valid device IP address.'),
+                : translate(
+                    'Enter the port 21118 address, e.g. 192.168.1.10 or [fd00::1].'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            translate(
+                'Port 21118 is used by default, e.g. 192.168.1.10 or [fd00::1]. Add :port to override.'),
+            style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
           TextFormField(
@@ -156,6 +222,9 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
                 : translate(
                     'Enter the 64-character fingerprint shown on the controlled device.'),
             onFieldSubmitted: (_) => _connect(),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9a-fA-F\s]')),
+            ],
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -174,7 +243,7 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
                   foregroundColor: Colors.white,
                   elevation: 0,
                 ),
-                onPressed: _connect,
+                onPressed: _connecting ? null : _connect,
                 child: Text(translate('Connect'), textAlign: TextAlign.center),
               ),
               SizedBox.square(
@@ -202,7 +271,33 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Desk Rule')),
+      appBar: AppBar(
+        title: const Text('Desk Rule'),
+        actions: [
+          if (_languageOptions.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: translate('Language'),
+              icon: const Icon(Icons.translate),
+              onSelected: _selectIosLanguage,
+              itemBuilder: (context) {
+                final current = bind.mainGetLocalOption(key: kCommConfKeyLang);
+                return [
+                  CheckedPopupMenuItem(
+                    value: defaultOptionLang,
+                    checked: current.isEmpty || current == defaultOptionLang,
+                    child: Text(translate('Default')),
+                  ),
+                  for (final option in _languageOptions)
+                    CheckedPopupMenuItem(
+                      value: option.key,
+                      checked: current == option.key,
+                      child: Text(translate(option.name)),
+                    ),
+                ];
+              },
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SizedBox(
@@ -237,6 +332,8 @@ class _DeskRuleHomeState extends State<DeskRuleHome> {
         content: Text([
           translate('Device IP address'),
           '192.168.1.10\n192.168.1.10:21118\nfd00::1\n[fd00::1]:21118',
+          translate(
+              'Port 21118 is used by default, e.g. 192.168.1.10 or [fd00::1]. Add :port to override.'),
           translate(
               'Compare each character with the fingerprint shown on the controlled device.'),
         ].join('\n\n')),
